@@ -23,7 +23,8 @@ on:
       sha:
         description: >-
           pinしたいzengin-plのcommit SHA(40桁16進数)。省略時はzengin-pl
-          master HEADを使う。手動実行時も自動実行と全く同じ検証
+          master HEADからGoogle Sheetsの同期記録だけを更新したcommitを除いた
+          先頭のcommitを使う。手動実行時も自動実行と全く同じ検証
           (master祖先チェック・Perl matrix成功チェック)を通過する必要がある。
         required: false
         type: string

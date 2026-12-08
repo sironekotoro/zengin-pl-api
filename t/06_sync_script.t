@@ -134,6 +134,42 @@ subtest 'check_runs_all_success requires the Perl matrix to be fully green' => s
     }
 };
 
+subtest 'automatic target selection skips only consecutive Sheets state commits' => sub {
+    my $dir = tempdir(CLEANUP => 1);
+    my $state = '.github/state/last_synced_updated_at';
+    _run_git($dir, qw(init -q));
+    _run_git($dir, qw(config user.email t@example.invalid));
+    _run_git($dir, qw(config user.name t));
+    mkdir "$dir/.github" or die $!;
+    mkdir "$dir/.github/state" or die $!;
+
+    _write($dir, 'code', "original\n");
+    _run_git($dir, qw(add .));
+    _run_git($dir, qw(commit -qm initial));
+    my $initial = _run_git($dir, qw(rev-parse HEAD));
+
+    _write($dir, $state, "first\n");
+    _write($dir, 'code', "updated\n");
+    _run_git($dir, qw(add .));
+    _run_git($dir, qw(commit -qm mixed-change));
+    my $mixed = _run_git($dir, qw(rev-parse HEAD));
+
+    for my $date (qw(second third)) {
+        _write($dir, $state, "$date\n");
+        _run_git($dir, qw(add .));
+        _run_git($dir, qw(commit -qm state-only));
+    }
+    my $tip = _run_git($dir, qw(rev-parse HEAD));
+    my $previous_state = _run_git($dir, qw(rev-parse HEAD^));
+
+    is(_source_and_capture("skip_sheet_sync_commits '$dir' '$tip'"), $mixed,
+        'two state-only commits are skipped, but a commit that also changes code is kept');
+    is(_source_and_capture("skip_sheet_sync_commits '$dir' '$tip' '$previous_state'"), $previous_state,
+        'selection stops at an already pinned state commit');
+    is(_source_and_capture("skip_sheet_sync_commits '$dir' '$initial'"), $initial,
+        'root commit remains a candidate');
+};
+
 subtest 'ensure_update_pr creates once, then reuses the same PR' => sub {
     local $ENV{PATH} = _mock_gh_path() . ':' . $ENV{PATH};
     my ($body_fh, $body_file) = tempfile();
