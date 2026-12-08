@@ -105,6 +105,29 @@ ensure_update_pr() {
     fi
 }
 
+# GITHUB_TOKENでpushされたSheets同期記録にはPerl CIが起動しない。
+# master先端から、同期記録だけを変更する単一親commitを除いて候補を選ぶ。
+skip_sheet_sync_commits() {
+    local clone_dir="$1" sha="$2" current_sha="${3:-}"
+    local parents parent other_parents changed
+    while [[ "$sha" != "$current_sha" ]]; do
+        parents="$(git -C "$clone_dir" show -s --format=%P "$sha")" || return 1
+        read -r parent other_parents <<< "$parents"
+        if [[ -z "$parent" || -n "$other_parents" ]]; then
+            break
+        fi
+
+        changed="$(git -C "$clone_dir" diff --no-renames --ignore-submodules=none --name-only "$parent" "$sha")" || return 1
+        if [[ "$changed" != .github/state/last_synced_updated_at ]]; then
+            break
+        fi
+
+        echo "Skipping Google Sheet sync state commit ${sha}" >&2
+        sha="$parent"
+    done
+    printf '%s\n' "$sha"
+}
+
 # --- orchestration ---
 
 main() {
@@ -140,8 +163,20 @@ main() {
     # shellcheck disable=SC2064
     trap "rm -rf '${clone_dir}'" EXIT
 
-    echo "Cloning ${ZENGIN_PL_REPO} to verify ${target_sha}"
+    echo "Cloning ${ZENGIN_PL_REPO} to inspect ${target_sha}"
     clone_zengin_pl "$clone_dir"
+
+    if [[ -z "$requested_sha" ]]; then
+        if ! is_ancestor_of_master "$clone_dir" "$target_sha"; then
+            echo "::error::${target_sha} is not on ${ZENGIN_PL_REPO}'s master history" >&2
+            exit 1
+        fi
+        target_sha="$(skip_sheet_sync_commits "$clone_dir" "$target_sha" "$current_sha")"
+        if [[ "$current_sha" == "$target_sha" ]]; then
+            echo "zengin-pl.ref already pins ${target_sha}; nothing to do"
+            exit 0
+        fi
+    fi
 
     if ! verify_zengin_pl_sha "$clone_dir" "$target_sha"; then
         exit 1

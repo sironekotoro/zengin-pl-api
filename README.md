@@ -406,7 +406,7 @@ Slack の署名付き request は手で作りにくいため、まずは Slack A
 
 ### 手動承認を残す運用
 
-1. 毎日 09:17 JST (00:17 UTC) に upstream の master を確認します。GitHub の schedule は遅延する場合があります。
+1. 毎日 09:17 JST (00:17 UTC) に upstream の master を確認します。master先端に `.github/state/last_synced_updated_at` だけを変更した単一親commitが連続している場合は、親をたどって直前のcommitを候補にします。Google Sheetsの同期処理が `GITHUB_TOKEN` でpushした記録commitにはPerl CIが起動しません。候補が現在のpinと同じなら更新はありません。GitHub の schedule は遅延する場合があります。
 2. upstream の `actions.yml` の最新 run が、その SHA・master に対して成功し、`Perl 5.36` / `5.38` / `5.40` / `5.42` の4 jobがすべて成功した場合だけ更新PRを作ります。
 3. PRの最新headで `test` と `docker` が成功するまで待ちます。CIはGitHubの起動条件によって自動開始または承認待ちになります。承認待ちなら確認して開始してください。runが無い場合は `test` を対象branchで手動実行できます。**CIの開始・成功はmerge承認ではありません。**
 4. owner `sironekotoro` がPR内容と最新head SHAを確認し、Actions → **Auto-merge zengin-pl pin** → **Run workflow** でbranch **main** を選び、`pr_number` と40桁の `head_sha` を入力します。この操作が、そのPR・SHAのmergeと、その後の検証付きdeployの明示的な承認です。PR番号はGitHubのPR画面、head SHAはPRの最新commitから確認します。upstreamの `zengin-pl.ref` の値とは別です。
@@ -431,7 +431,7 @@ CI途中や失敗、PR head/base更新などで止まった場合は、問題を
 
 ### 手動復旧と確認
 
-- 同期を急ぐ場合: `Sync zengin-pl pin` をmainで手動実行します。任意のupstream SHAを指定しても同じ検証が必要です。
+- 同期を急ぐ場合: `Sync zengin-pl pin` をmainで手動実行します。SHAを省略すると定期実行と同じ候補を使います。SHAを明示した場合はそのcommitに対して検証します。
 - PRのCI待ち: 最新headのrunを確認します。承認待ちなら開始を承認し、runが無ければ原因を確認して `test` を対象branchで手動実行します。これはmergeの承認ではありません。
 - CI成功後の承認・再判定: ownerが `Auto-merge zengin-pl pin` をmainで、対象PR番号と最新head SHAを指定して手動実行します。
 - merge成功後にdeployが失敗・未起動の場合: GitHubのPR状態とmain先端、Actionsのdeploy結果を先に確認し、必要なら `deploy` をmainで手動実行します。既にmerge済みのPRは再mergeしません。auto-merge jobの再実行では、open PRが無いためmerge SHA出力が復元されずdeployも起動しません。「Re-run failed jobs」で元の出力を利用できる場合と、workflow全体の再実行は区別してください。通信切断などでmerge結果が不明な場合も、先にGitHubで実際の結果を確認します。
